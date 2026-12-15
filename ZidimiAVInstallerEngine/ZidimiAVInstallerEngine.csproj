@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <AssemblyName>ZidimiAVInstallerEngine</AssemblyName>
+    <RootNamespace>ZidimiAVInstallerEngine</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Description>ZidimiAV Installer Engine - the part that installs the protection services of the suite. The command line installer and the graphical setup wizard both use it.</Description>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Every project builds into <solution>\bin\debug or <solution>\bin\release. -->
+    <ZidimiSolutionRoot Condition="'$(SolutionDir)' != '' and '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)</ZidimiSolutionRoot>
+    <ZidimiSolutionRoot Condition="'$(ZidimiSolutionRoot)' == ''">$(MSBuildThisFileDirectory)..\</ZidimiSolutionRoot>
+    <BaseOutputPath>$(ZidimiSolutionRoot)bin\</BaseOutputPath>
+    <OutputPath>$(ZidimiSolutionRoot)bin\$(Configuration.ToLower())\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <PublishDir>$(ZidimiSolutionRoot)publish\ZidimiAVInstallerEngine\</PublishDir>
+  </PropertyGroup>
+</Project>

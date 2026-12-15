@@ -7,13 +7,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using ZidimiAVInstaller.Services;
-using ZidimiAVKernelInstaller;
+using ZidimiAVInstallerEngine;
 
 namespace ZidimiAVInstaller;
 
 /// <summary>
 /// The setup wizard of Zidimi Antivirus. It walks through the steps in the sidebar and uses the
-/// engine of the kernel installer (ZidimiAVKernelInstaller) to do the real work.
+/// engine of the installer (ZidimiAVInstallerEngine) to do the real work.
 /// </summary>
 public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, IInstallerLog
 {
@@ -42,7 +42,9 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         _model.LogAppended += (_, _) => LogScroll.ScrollToEnd();
         InstallerStrings.LanguageChanged += (_, _) => RefreshText();
 
-        SetLanguage(InstallerStrings.SystemLanguage());
+        // The wizard starts in English. The combobox in the sidebar brings the other
+        // languages; every one of them is written in its own language.
+        SetLanguage(InstallerStrings.DefaultLanguage);
         BuildComponents();
         GoToStep(0);
     }
@@ -190,7 +192,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         _model.FolderText = InstallerStrings.T("finish_folder");
         _model.CloseText = InstallerStrings.T("finish_close");
         _model.AdminHint = InstallerStrings.T("welcome_admin_needed");
-        _model.LanguageText = InstallerStrings.Language == InstallerLanguage.Vietnamese ? "English" : "Tiếng Việt";
+        _model.LanguageLabel = InstallerStrings.T("language_label");
         _model.ThemeText = InstallerStrings.T(ThemeManager.Mode switch
         {
             ThemeMode.Light => "theme_light",
@@ -291,13 +293,6 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
             GoToStep(3);
             await RunInstallAsync();
         }
-    }
-
-    void LanguageButton_Click(object sender, RoutedEventArgs e)
-    {
-        SetLanguage(InstallerStrings.Language == InstallerLanguage.English
-            ? InstallerLanguage.Vietnamese
-            : InstallerLanguage.English);
     }
 
     void ThemeButton_Click(object sender, RoutedEventArgs e)

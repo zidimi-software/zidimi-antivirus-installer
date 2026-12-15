@@ -8,6 +8,7 @@
     xmlns:toggle="clr-namespace:Zidimi.UI.Wpf.Controls.ToggleSwitch;assembly=Zidimi.UI.Wpf"
     xmlns:pbar="clr-namespace:Zidimi.UI.Wpf.Controls.ProgressBar;assembly=Zidimi.UI.Wpf"
     xmlns:scroll="clr-namespace:Zidimi.UI.Wpf.Controls.ScrollViewer;assembly=Zidimi.UI.Wpf"
+    xmlns:combo="clr-namespace:Zidimi.UI.Wpf.Controls.ComboBox;assembly=Zidimi.UI.Wpf"
     Title="Zidimi Antivirus"
     Background="{DynamicResource WindowBackgroundBrush}"
     Width="1060" Height="720" MinWidth="940" MinHeight="620"
@@ -125,11 +126,19 @@
                         </StackPanel>
                     </Border>
                     <Grid Margin="0,10,0,0">
-                        <btn:ZidimiButton Style="{StaticResource InstallSubtleButtonStyle}"
-                                          Content="{Binding LanguageText}" HorizontalAlignment="Left"
-                                          Click="LanguageButton_Click" />
-                        <btn:ZidimiButton Style="{StaticResource InstallSubtleButtonStyle}"
-                                          Content="{Binding ThemeText}" HorizontalAlignment="Right"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <combo:ZidimiComboBox ItemsSource="{Binding Languages}"
+                                               SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
+                                               DisplayMemberPath="DisplayName"
+                                               MinWidth="118" Height="34"
+                                               CornerRadius="8"
+                                               VerticalAlignment="Center"
+                                               ToolTip="{Binding LanguageLabel}" />
+                        <btn:ZidimiButton Grid.Column="1" Style="{StaticResource InstallSubtleButtonStyle}"
+                                          Content="{Binding ThemeText}" Margin="10,0,0,0"
                                           Click="ThemeButton_Click" />
                     </Grid>
                 </StackPanel>

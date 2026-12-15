@@ -2,8 +2,9 @@ using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Linq;
 using System.Windows.Threading;
-using ZidimiAVKernelInstaller;
+using ZidimiAVInstallerEngine;
 
 namespace ZidimiAVInstaller.Services;
 
@@ -150,7 +151,8 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
     string _folderTitle = string.Empty;
     string _installFolder = string.Empty;
     string _adminHint = string.Empty;
-    string _languageText = string.Empty;
+    string _languageLabel = string.Empty;
+    InstallerLanguageOption? _selectedLanguage;
     string _themeText = string.Empty;
     string _launchText = string.Empty;
     string _folderText = string.Empty;
@@ -189,6 +191,9 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
             new() { Number = 5, Title = InstallerStrings.T("nav_finish"), Subtitle = InstallerStrings.T("nav_finish_sub") }
         };
 
+        Languages = new ObservableCollection<InstallerLanguageOption>(InstallerStrings.AvailableLanguages);
+        _selectedLanguage = Languages.FirstOrDefault(option => option.Language == InstallerStrings.Language);
+
         Checks = new ObservableCollection<CheckItem>();
         Components = new ObservableCollection<ComponentItem>();
         Log = new ObservableCollection<LogItem>();
@@ -198,6 +203,9 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
 
     /// <summary>The five steps in the sidebar.</summary>
     public ObservableCollection<StepItem> Steps { get; }
+
+    /// <summary>The languages the person can pick in the combobox.</summary>
+    public ObservableCollection<InstallerLanguageOption> Languages { get; }
 
     /// <summary>The lines of the system check.</summary>
     public ObservableCollection<CheckItem> Checks { get; }
@@ -235,7 +243,24 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
     public string FolderTitle { get => _folderTitle; set => SetText(ref _folderTitle, value); }
     public string InstallFolder { get => _installFolder; set => SetText(ref _installFolder, value); }
     public string AdminHint { get => _adminHint; set => SetText(ref _adminHint, value); }
-    public string LanguageText { get => _languageText; set => SetText(ref _languageText, value); }
+    public string LanguageLabel { get => _languageLabel; set => SetText(ref _languageLabel, value); }
+
+    /// <summary>
+    /// The language that is shown in the combobox. Picking another one switches the whole
+    /// wizard to that language.
+    /// </summary>
+    public InstallerLanguageOption? SelectedLanguage
+    {
+        get => _selectedLanguage;
+        set
+        {
+            if (_selectedLanguage == value) return;
+            _selectedLanguage = value;
+            OnChanged();
+
+            if (value != null) InstallerStrings.SetLanguage(value.Language);
+        }
+    }
     public string ThemeText { get => _themeText; set => SetText(ref _themeText, value); }
     public string LaunchText { get => _launchText; set => SetText(ref _launchText, value); }
     public string FolderText { get => _folderText; set => SetText(ref _folderText, value); }

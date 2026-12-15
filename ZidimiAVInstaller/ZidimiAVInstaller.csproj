@@ -45,16 +45,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
-
     <!--
-      The three projects below live in the repositories next to this one, so they are not
-      part of this solution. Directory.Build.rsp in the root of this repository keeps the
-      configuration of the build for them and for everything they use in turn.
+      This solution stands on its own: the engine that does the real work lives in this
+      repository, and the only other library it uses is the control suite of the SDK.
+      Directory.Build.rsp in the root of this repository keeps the configuration of the
+      build for the projects of the SDK and for everything they use in turn.
     -->
     <!-- The engine that does the real work is shared with the command line kernel installer. -->
-    <ProjectReference Include="..\..\zidimi-antivirus\ZidimiAVKernelInstaller\ZidimiAVKernelInstaller.csproj" />
-    <ProjectReference Include="..\..\zidimi-antivirus\ZidimiAVCore\ZidimiAVCore.csproj" />
+    <ProjectReference Include="..\ZidimiAVInstallerEngine\ZidimiAVInstallerEngine.csproj" />
     <!-- The control suite of the SDK, so the wizard looks like the window of the product. -->
     <ProjectReference Include="..\..\zidimi-sdk\src\Zidimi.UI.Wpf\Zidimi.UI.Wpf.csproj" />
   </ItemGroup>

@@ -27,20 +27,33 @@ package is unpacked into the install folder `C:\Program Files\Zidimi\Antivirus`,
 are registered from there and the right-click menu of Explorer points at the window of the suite
 in that folder.
 
-The wizard speaks **English** and **Vietnamese** and follows the theme of Windows (light or dark).
+The wizard speaks **English** and **Vietnamese**. The sidebar has a combobox for the language:
+the wizard starts in **English**, and every language is written in its own language in the list.
+The theme of Windows is followed as well (light or dark), with a button next to the combobox.
 When the work needs administrator rights, the wizard asks Windows for them and starts again with them.
 
 ---
 
 ## How it is built
 
-The wizard does not do the work itself. It drives the engine of the suite, which lives in the
-repository next to this one:
+The wizard does not do the work itself. It drives the **installer engine**, which lives in this
+repository in the project `ZidimiAVInstallerEngine`: the catalogue of the services, the folders
+that the installer and the suite share, the registration of the Explorer menu and of the shell
+extension, and the part that puts the services on the computer.
 
-| Repository | What it gives the wizard |
+The solution of this repository stands on its own. It references:
+
+| Reference | What it brings |
 |---|---|
-| [`zidimi-antivirus`](../../zidimi-antivirus) | `ZidimiAVKernelInstaller` with `InstallerEngine` (the part that registers the services), `ZidimiAVCore` (paths, service catalogue, update state) and the program files of the suite |
-| [`zidimi-sdk`](../../zidimi-sdk) | `Zidimi.UI.Wpf`, the control suite, so the wizard looks like the window of the product |
+| `ZidimiAVInstallerEngine` (this repository) | the engine that does the real work |
+| [`zidimi-sdk`](../../zidimi-sdk) → `Zidimi.UI.Wpf` | the control suite, so the wizard looks like the window of the product |
+| the framework itself | the zip support of .NET, for the package `ZidimiAVSuite.zip` |
+
+Nothing else: the solution does **not** reference the repository of the suite. The suite is only
+read at build time, to pack its program files into the package.
+
+The command line installer `ZidimiAVKernelInstaller.exe` of the suite repository is the console
+front of the same engine, so both do exactly the same thing.
 
 The three repositories are expected next to each other:
 
@@ -77,11 +90,11 @@ dotnet build zidimi-antivirus-installer.slnx -c Debug -p:ZidimiSuiteRoot="D:\som
 
 #### Why there is a `Directory.Build.rsp`
 
-The wizard uses projects of the repositories next to this one, and those projects are not part of
-this solution. When a solution is built, MSBuild takes the configuration away from the projects
-it builds as references and makes them with their own default, which is **Debug**. Without the
-response file in the root of this repository, a release build would be half Debug and half
-Release, and the release folder would hold libraries that were never meant to ship.
+The wizard uses a project of the SDK, and that project is not part of this solution. When a
+solution is built, MSBuild takes the configuration away from the projects it builds as references
+and makes them with their own default, which is **Debug**. Without the response file in the root
+of this repository, a release build would be half Debug and half Release, and the release folder
+would hold libraries that were never meant to ship.
 
 The response file keeps the configuration that was asked for all the way down the chain:
 
@@ -110,7 +123,8 @@ package: it is small, and it installs the suite where it belongs.
 ## The command line installer
 
 The engine also ships as a program of its own, `ZidimiAVKernelInstaller.exe`. It is part of the
-suite repository and does the same work without a window:
+suite repository, drives the same engine of this repository, and does the same work without a
+window:
 
 ```powershell
 ZidimiAVKernelInstaller.exe /install      # install all services next to the installer
@@ -127,12 +141,19 @@ ZidimiAVKernelInstaller.exe /dry-run      # preview the files that will be insta
 
 ```
 zidimi-antivirus-installer/
+├── ZidimiAVInstallerEngine/            the engine - the part that does the real work
+│   ├── InstallerEngine.cs              install, uninstall, start, stop, update
+│   ├── ZidimiServiceCatalog.cs         the four services and what they do
+│   ├── ZidimiInstallerPaths.cs         the folders the installer and the suite share
+│   ├── StagedUpdateState.cs            what the updater left behind
+│   ├── ExplorerContextMenu.cs          the right-click menu of Explorer
+│   └── ShellExtension.cs               the shell extension of Windows
 ├── ZidimiAVInstaller/
 │   ├── App.xaml / App.xaml.cs          the application and its theme dictionaries
 │   ├── MainWindow.xaml / .cs           the window of the wizard
 │   ├── Converters.cs                   the small helpers of the bindings
 │   ├── Services/
-│   │   ├── InstallerStrings.cs         every sentence, in English and Vietnamese
+│   │   ├── InstallerStrings.cs         every sentence, one block per language
 │   │   ├── InstallerViewModel.cs       what the window shows
 │   │   ├── SystemCheck.cs              the checks of the second step
 │   │   └── ThemeManager.cs             light, dark and the theme of Windows
@@ -140,6 +161,6 @@ zidimi-antivirus-installer/
 │   └── Assets/app.ico                  the icon of the program
 ├── screenshot/                         the pictures of the wizard
 ├── Directory.Build.rsp                 keeps the configuration of the build for the
-│                                       projects of the repositories next to this one
+│                                       projects of the SDK
 └── zidimi-antivirus-installer.slnx
 ```
