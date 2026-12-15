@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <AssemblyName>ZidimiAVInstaller</AssemblyName>
+    <RootNamespace>ZidimiAVInstaller</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>Zidimi Antivirus</Product>
+    <Company>Zidimi</Company>
+    <Description>Zidimi Antivirus - graphical setup wizard that installs the protection services of the suite.</Description>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- This repository builds on its own: bin\debug and bin\release live in its root. -->
+    <ZidimiSolutionRoot Condition="'$(SolutionDir)' != '' and '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)</ZidimiSolutionRoot>
+    <ZidimiSolutionRoot Condition="'$(ZidimiSolutionRoot)' == ''">$(MSBuildThisFileDirectory)..\</ZidimiSolutionRoot>
+    <BaseOutputPath>$(ZidimiSolutionRoot)bin\</BaseOutputPath>
+    <OutputPath>$(ZidimiSolutionRoot)bin\$(Configuration.ToLower())\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- Publish goes to a separate folder, so a release can be zipped as it is. -->
+    <PublishDir>$(ZidimiSolutionRoot)publish\ZidimiAVInstaller\</PublishDir>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!--
+      The suite itself lives in the repository next to this one. The wizard installs the
+      program files of the suite, so they have to sit next to the wizard. The build takes
+      them from the output of that repository and puts them here.
+
+      The folder can be pointed somewhere else with -p:ZidimiSuiteRoot=<path>, which is
+      what a build machine with a different layout uses.
+    -->
+    <ZidimiSuiteRoot Condition="'$(ZidimiSuiteRoot)' == ''">$(ZidimiSolutionRoot)..\zidimi-antivirus\</ZidimiSuiteRoot>
+    <ZidimiSuiteBin>$(ZidimiSuiteRoot)bin\$(Configuration.ToLower())\</ZidimiSuiteBin>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
+
+    <!--
+      The three projects below live in the repositories next to this one, so they are not
+      part of this solution. Directory.Build.rsp in the root of this repository keeps the
+      configuration of the build for them and for everything they use in turn.
+    -->
+    <!-- The engine that does the real work is shared with the command line kernel installer. -->
+    <ProjectReference Include="..\..\zidimi-antivirus\ZidimiAVKernelInstaller\ZidimiAVKernelInstaller.csproj" />
+    <ProjectReference Include="..\..\zidimi-antivirus\ZidimiAVCore\ZidimiAVCore.csproj" />
+    <!-- The control suite of the SDK, so the wizard looks like the window of the product. -->
+    <ProjectReference Include="..\..\zidimi-sdk\src\Zidimi.UI.Wpf\Zidimi.UI.Wpf.csproj" />
+  </ItemGroup>
+
+  <!--
+    Without the program files of the suite the wizard has nothing to install. The build says
+    so, instead of producing a folder that looks complete but is not.
+  -->
+  <Target Name="ZidimiWarnAboutMissingSuiteFiles"
+          BeforeTargets="Build"
+          Condition="!Exists('$(ZidimiSuiteBin)')">
+    <Warning Text="The program files of the suite were not found in $(ZidimiSuiteBin). Build the suite first: dotnet build ZidimiAV.sln -c $(Configuration) in the repository zidimi-antivirus." />
+  </Target>
+
+  <!--
+    The files of the suite are taken from the build output of the repository next to this
+    one: the four services, the window, the kernel installer, the libraries they need and
+    the folders with the words and the pictures of the window.
+
+    The target runs before the build puts its own files down, so the libraries that are
+    built here (the engine, the core, the control suite of the SDK) are always the fresh
+    ones and never an older copy of the suite.
+  -->
+  <Target Name="ZidimiCollectSuiteFiles">
+    <ItemGroup>
+      <ZidimiSuiteFile Include="$(ZidimiSuiteBin)**\*" />
+      <!-- The wizard is built here, so its own files are never taken from the suite. -->
+      <ZidimiSuiteFile Remove="$(ZidimiSuiteBin)ZidimiAVInstaller.*" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ZidimiGatherSuiteFiles"
+          BeforeTargets="CopyFilesToOutputDirectory"
+          DependsOnTargets="ZidimiCollectSuiteFiles"
+          Condition="Exists('$(ZidimiSuiteBin)')">
+    <Copy SourceFiles="@(ZidimiSuiteFile)"
+          DestinationFiles="@(ZidimiSuiteFile->'$(TargetDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          ContinueOnError="false" />
+  </Target>
+
+  <Target Name="ZidimiGatherSuiteFilesOnPublish"
+          AfterTargets="Publish"
+          DependsOnTargets="ZidimiCollectSuiteFiles"
+          Condition="Exists('$(ZidimiSuiteBin)')">
+    <Copy SourceFiles="@(ZidimiSuiteFile)"
+          DestinationFiles="@(ZidimiSuiteFile->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          ContinueOnError="false" />
+  </Target>
+</Project>
