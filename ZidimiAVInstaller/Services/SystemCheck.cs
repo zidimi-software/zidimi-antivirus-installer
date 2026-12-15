@@ -54,7 +54,7 @@ public static class SystemCheck
         long free = 0;
         try
         {
-            string root = Path.GetPathRoot(InstallerEngine.BaseDirectory) ?? "C:\\";
+            string root = Path.GetPathRoot(InstallerEngine.InstallFolder) ?? "C:\\";
             free = new DriveInfo(root).AvailableFreeSpace;
         }
         catch
@@ -112,6 +112,28 @@ public static class SystemCheck
             Detail = dataDetail,
             State = dataReady ? CheckState.Pass : CheckState.Warning,
             Value = InstallerEngine.DataRoot
+        });
+
+        // 7. The program files of the suite: in the package next to the wizard or next to
+        //    the wizard itself.
+        InstallerSource source = InstallerEngine.DetermineSource();
+        bool packageReady = source.Found;
+        string packageDetail = source.Kind == InstallerSourceKind.Package
+            ? InstallerStrings.T("check_package_body")
+            : packageReady
+                ? InstallerStrings.T("check_package_flat")
+                : InstallerStrings.T("check_package_missing");
+
+        model.Checks.Add(new CheckItem
+        {
+            Title = InstallerStrings.T("check_package"),
+            Detail = packageDetail,
+            State = packageReady ? CheckState.Pass : CheckState.Fail,
+            Value = source.Kind == InstallerSourceKind.Package
+                ? Path.GetFileName(source.PackagePath)
+                : packageReady
+                    ? InstallerEngine.BaseDirectory
+                    : "not found"
         });
     }
 

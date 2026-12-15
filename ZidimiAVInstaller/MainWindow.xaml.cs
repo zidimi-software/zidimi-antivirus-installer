@@ -183,7 +183,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         _model.StartText = InstallerStrings.T("components_start");
         _model.StartBody = InstallerStrings.T("components_start_body");
         _model.FolderTitle = InstallerStrings.T("components_folder");
-        _model.InstallFolder = InstallerEngine.BaseDirectory;
+        _model.InstallFolder = InstallerEngine.InstallFolder;
         _model.LogTitle = InstallerStrings.T("install_log");
         _model.CancelText = InstallerStrings.T("install_cancel");
         _model.LaunchText = InstallerStrings.T("finish_launch");
@@ -362,9 +362,11 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
 
     void LaunchButton_Click(object sender, RoutedEventArgs e)
     {
-        string gui = Path.Combine(InstallerEngine.BaseDirectory, "ZidimiAVGui.exe");
+        string gui = Path.Combine(InstallerEngine.InstallFolder, "ZidimiAVGui.exe");
         try
         {
+            if (!File.Exists(gui)) gui = Path.Combine(InstallerEngine.BaseDirectory, "ZidimiAVGui.exe");
+
             if (File.Exists(gui))
             {
                 Process.Start(new ProcessStartInfo(gui) { UseShellExecute = true });
@@ -384,7 +386,10 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
     {
         try
         {
-            Process.Start(new ProcessStartInfo(InstallerEngine.BaseDirectory) { UseShellExecute = true });
+            string folder = Directory.Exists(InstallerEngine.InstallFolder)
+                ? InstallerEngine.InstallFolder
+                : InstallerEngine.BaseDirectory;
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

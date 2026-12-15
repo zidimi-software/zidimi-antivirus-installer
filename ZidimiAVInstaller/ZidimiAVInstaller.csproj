@@ -40,6 +40,8 @@
     -->
     <ZidimiSuiteRoot Condition="'$(ZidimiSuiteRoot)' == ''">$(ZidimiSolutionRoot)..\zidimi-antivirus\</ZidimiSuiteRoot>
     <ZidimiSuiteBin>$(ZidimiSuiteRoot)bin\$(Configuration.ToLower())\</ZidimiSuiteBin>
+    <!-- The program files of the suite travel in one package. -->
+    <ZidimiPackageName>ZidimiAVSuite.zip</ZidimiPackageName>
   </PropertyGroup>
 
   <ItemGroup>
@@ -64,43 +66,74 @@
   <Target Name="ZidimiWarnAboutMissingSuiteFiles"
           BeforeTargets="Build"
           Condition="!Exists('$(ZidimiSuiteBin)')">
-    <Warning Text="The program files of the suite were not found in $(ZidimiSuiteBin). Build the suite first: dotnet build ZidimiAV.sln -c $(Configuration) in the repository zidimi-antivirus." />
+    <Warning Text="The program files of the suite were not found in $(ZidimiSuiteBin), so no package was made. Build the suite first: dotnet build ZidimiAV.sln -c $(Configuration) in the repository zidimi-antivirus." />
   </Target>
 
   <!--
-    The files of the suite are taken from the build output of the repository next to this
-    one: the four services, the window, the kernel installer, the libraries they need and
-    the folders with the words and the pictures of the window.
+    The files of the suite are not copied next to the wizard. They are packed into one file,
+    ZidimiAVSuite.zip, and the wizard unpacks that package into the install folder
+    (C:\Program Files\Zidimi\Antivirus) when the installation starts. The folder of the
+    wizard therefore holds the wizard itself, the few libraries it needs and the package,
+    and nothing else.
 
-    The target runs before the build puts its own files down, so the libraries that are
-    built here (the engine, the core, the control suite of the SDK) are always the fresh
-    ones and never an older copy of the suite.
+    The package is made from a copy of the output of the suite, because the symbols of the
+    build do not belong in it. The copy for the build and the copy for the publish have a
+    folder of their own, so the two never tread on each other.
   -->
-  <Target Name="ZidimiCollectSuiteFiles">
+  <Target Name="ZidimiStageSuiteFiles"
+          Condition="Exists('$(ZidimiSuiteBin)')">
+    <PropertyGroup>
+      <ZidimiPackageStage>$(MSBuildProjectDirectory)\obj\package\</ZidimiPackageStage>
+    </PropertyGroup>
+
     <ItemGroup>
       <ZidimiSuiteFile Include="$(ZidimiSuiteBin)**\*" />
-      <!-- The wizard is built here, so its own files are never taken from the suite. -->
-      <ZidimiSuiteFile Remove="$(ZidimiSuiteBin)ZidimiAVInstaller.*" />
+      <!-- The symbols of the build are not part of the package. -->
+      <ZidimiSuiteFile Remove="$(ZidimiSuiteBin)**\*.pdb" />
     </ItemGroup>
+
+    <RemoveDir Directories="$(ZidimiPackageStage)" />
+    <Copy SourceFiles="@(ZidimiSuiteFile)"
+          DestinationFiles="@(ZidimiSuiteFile->'$(ZidimiPackageStage)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
   </Target>
 
-  <Target Name="ZidimiGatherSuiteFiles"
+  <Target Name="ZidimiStageSuiteFilesForPublish"
+          Condition="Exists('$(ZidimiSuiteBin)')">
+    <PropertyGroup>
+      <ZidimiPackageStagePublish>$(MSBuildProjectDirectory)\obj\package-publish\</ZidimiPackageStagePublish>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <ZidimiSuiteFilePublish Include="$(ZidimiSuiteBin)**\*" />
+      <ZidimiSuiteFilePublish Remove="$(ZidimiSuiteBin)**\*.pdb" />
+    </ItemGroup>
+
+    <RemoveDir Directories="$(ZidimiPackageStagePublish)" />
+    <Copy SourceFiles="@(ZidimiSuiteFilePublish)"
+          DestinationFiles="@(ZidimiSuiteFilePublish->'$(ZidimiPackageStagePublish)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="ZidimiPackSuiteFiles"
           BeforeTargets="CopyFilesToOutputDirectory"
-          DependsOnTargets="ZidimiCollectSuiteFiles"
+          DependsOnTargets="ZidimiStageSuiteFiles"
           Condition="Exists('$(ZidimiSuiteBin)')">
-    <Copy SourceFiles="@(ZidimiSuiteFile)"
-          DestinationFiles="@(ZidimiSuiteFile->'$(TargetDir)%(RecursiveDir)%(Filename)%(Extension)')"
-          SkipUnchangedFiles="true"
-          ContinueOnError="false" />
+    <ZipDirectory SourceDirectory="$(ZidimiPackageStage)"
+                  DestinationFile="$([System.IO.Path]::Combine('$(TargetDir)', '$(ZidimiPackageName)'))"
+                  Overwrite="true" />
+    <Message Importance="high" Text="The package of the suite is $(ZidimiPackageName)." />
+    <RemoveDir Directories="$(ZidimiPackageStage)" />
   </Target>
 
-  <Target Name="ZidimiGatherSuiteFilesOnPublish"
+  <Target Name="ZidimiPackSuiteFilesOnPublish"
           AfterTargets="Publish"
-          DependsOnTargets="ZidimiCollectSuiteFiles"
+          DependsOnTargets="ZidimiStageSuiteFilesForPublish"
           Condition="Exists('$(ZidimiSuiteBin)')">
-    <Copy SourceFiles="@(ZidimiSuiteFile)"
-          DestinationFiles="@(ZidimiSuiteFile->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
-          SkipUnchangedFiles="true"
-          ContinueOnError="false" />
+    <ZipDirectory SourceDirectory="$(ZidimiPackageStagePublish)"
+                  DestinationFile="$([System.IO.Path]::Combine('$(PublishDir)', '$(ZidimiPackageName)'))"
+                  Overwrite="true" />
+    <Message Importance="high" Text="The package of the suite is $(ZidimiPackageName)." />
+    <RemoveDir Directories="$(ZidimiPackageStagePublish)" />
   </Target>
 </Project>

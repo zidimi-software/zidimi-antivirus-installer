@@ -13,13 +13,19 @@ Windows services and shows what happened while it works.
 | Step | What happens there |
 |---|---|
 | 1. Welcome | What is installed, the folder of the program, and the two ways in: "Install now" and "Repair or uninstall" |
-| 2. System check | Windows version, administrator rights, .NET runtime, free disk space, an existing installation, the shared data folder. Nothing is changed here |
+| 2. System check | Windows version, administrator rights, .NET runtime, free disk space, an existing installation, the shared data folder and the package with the program files. Nothing is changed here |
 | 3. Components | The four protection services, the shell extension, the right-click menu of Explorer, and whether the services start with Windows. Every switch can be turned off |
 | 4. Installing | The live log of the engine, the progress bar and the stage that runs right now. The work can be cancelled |
 | 5. Finished | The result, the state of every service, and the log of the run |
 
 The "Repair or uninstall" button starts the same walk through without the components step; it removes
-the services, the right-click menu of Explorer and the shell extension.
+the services, the right-click menu of Explorer, the shell extension and the program files.
+
+The wizard does not carry the whole product with it. It carries the package of the suite
+(`ZidimiAVSuite.zip`) and the few libraries it needs to run. When the installation starts, the
+package is unpacked into the install folder `C:\Program Files\Zidimi\Antivirus`, the services
+are registered from there and the right-click menu of Explorer points at the window of the suite
+in that folder.
 
 The wizard speaks **English** and **Vietnamese** and follows the theme of Windows (light or dark).
 When the work needs administrator rights, the wizard asks Windows for them and starts again with them.
@@ -61,8 +67,9 @@ dotnet build zidimi-antivirus-installer.slnx -c Debug
 ```
 
 The build of this repository takes the program files of the suite from
-`..\zidimi-antivirus\bin\<configuration>` and puts them next to the wizard, so
-`bin\debug` holds everything the wizard installs. A folder somewhere else is used with:
+`..\zidimi-antivirus\bin\<configuration>` and packs them into one file,
+`ZidimiAVSuite.zip`. So `bin\debug` holds the wizard, the few libraries it needs and the
+package - and nothing else. A folder somewhere else is used with:
 
 ```powershell
 dotnet build zidimi-antivirus-installer.slnx -c Debug -p:ZidimiSuiteRoot="D:\somewhere\zidimi-antivirus\"
@@ -94,8 +101,9 @@ cd ..\zidimi-antivirus-installer
 dotnet publish zidimi-antivirus-installer.slnx -c Release
 ```
 
-The result is in `publish\ZidimiAVInstaller\`: the wizard, the four services, the window of the
-suite, the kernel installer and everything they need. That folder is the setup package.
+The result is in `publish\ZidimiAVInstaller\`: the wizard, the libraries it needs and the
+package `ZidimiAVSuite.zip` with the program files of the suite. That folder is the setup
+package: it is small, and it installs the suite where it belongs.
 
 ---
 
