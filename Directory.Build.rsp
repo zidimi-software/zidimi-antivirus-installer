@@ -1,10 +1,10 @@
 # MSBuild reads this file automatically for every build of this repository.
 #
-# The wizard uses projects of the repositories next to this one (the engine of the suite,
-# the control suite of the SDK). Those projects are not part of this solution, and when a
-# solution is built MSBuild takes the configuration away from the projects it builds as
-# references: it makes them with their own default (Debug). A release would then be half
-# Debug and half Release.
+# The wizard uses the control suite of the SDK, which is not part of this solution.
+# When a solution is built MSBuild takes the configuration away from the projects it builds
+# as references: it makes them with their own default (Debug). A release would then be half
+# Debug and half Release. The suite repository has the same response file because it now
+# builds the installer engine from this repository as a project reference.
 #
 # This property says: keep the configuration that was asked for, all the way down.
 -p:ShouldUnsetParentConfigurationAndPlatform=false

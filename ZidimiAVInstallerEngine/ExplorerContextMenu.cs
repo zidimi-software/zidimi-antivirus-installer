@@ -182,10 +182,11 @@ public static class ExplorerContextMenu
 
         try
         {
-            RemoveFullRegistration(Registry.CurrentUser);
-            RemoveFullRegistration(Registry.LocalMachine);
-            RemoveLegacyEntries(Registry.CurrentUser);
-            RemoveLegacyEntries(Registry.LocalMachine);
+            bool currentUserRemoved = RemoveFullRegistration(Registry.CurrentUser);
+            bool machineRemoved = RemoveFullRegistration(Registry.LocalMachine);
+            bool currentUserLegacyRemoved = RemoveLegacyEntries(Registry.CurrentUser);
+            bool machineLegacyRemoved = RemoveLegacyEntries(Registry.LocalMachine);
+            success = currentUserRemoved && machineRemoved && currentUserLegacyRemoved && machineLegacyRemoved;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException)
         {
@@ -377,14 +378,19 @@ public static class ExplorerContextMenu
     /// <summary>
     /// Removes the host entries and the shared submenu from one classes root.
     /// </summary>
-    private static void RemoveFullRegistration(RegistryKey classesRoot)
+    private static bool RemoveFullRegistration(RegistryKey classesRoot)
     {
-        foreach (string hostPath in AllHostPaths)
-            DeleteSubKeyTree(classesRoot, @"Software\Classes\" + hostPath);
+        bool success = true;
 
-        DeleteSubKeyTree(classesRoot, @"Software\Classes\" + SharedMenuPath);
-        DeleteSubKeyTree(classesRoot, @"Software\Classes\" + DirectoryMenuPath);
-        DeleteSubKeyTree(classesRoot, @"Software\Classes\" + BackgroundMenuPath);
+        foreach (string hostPath in AllHostPaths)
+        {
+            success = DeleteSubKeyTree(classesRoot, @"Software\Classes\" + hostPath) && success;
+        }
+
+        success = DeleteSubKeyTree(classesRoot, @"Software\Classes\" + SharedMenuPath) && success;
+        success = DeleteSubKeyTree(classesRoot, @"Software\Classes\" + DirectoryMenuPath) && success;
+        success = DeleteSubKeyTree(classesRoot, @"Software\Classes\" + BackgroundMenuPath) && success;
+        return success;
     }
 
     /// <summary>
@@ -421,15 +427,16 @@ public static class ExplorerContextMenu
     /// <summary>
     /// Deletes one registry subtree when it exists.
     /// </summary>
-    private static void DeleteSubKeyTree(RegistryKey root, string path)
+    private static bool DeleteSubKeyTree(RegistryKey root, string path)
     {
         try
         {
             root.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
+            return true;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException)
         {
-            // The caller either continues with the other entries or reports the failure.
+            return false;
         }
     }
 

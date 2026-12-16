@@ -12,13 +12,13 @@ Windows services and shows what happened while it works.
 
 | Step | What happens there |
 |---|---|
-| 1. Welcome | What is installed, the folder of the program, and the two ways in: "Install now" and "Repair or uninstall" |
+| 1. Welcome | What is installed, the folder of the program, and the two ways in: "Install now" and "Uninstall Zidimi Antivirus" |
 | 2. System check | Windows version, administrator rights, .NET runtime, free disk space, an existing installation, the shared data folder and the package with the program files. Nothing is changed here |
 | 3. Components | The four protection services, the shell extension, the right-click menu of Explorer, and whether the services start with Windows. Every switch can be turned off |
 | 4. Installing | The live log of the engine, the progress bar and the stage that runs right now. The work can be cancelled |
 | 5. Finished | The result, the state of every service, and the log of the run |
 
-The "Repair or uninstall" button starts the same walk through without the components step; it removes
+The "Uninstall Zidimi Antivirus" button starts the same walk through without the components step; it removes
 the services, the right-click menu of Explorer, the shell extension and the program files.
 
 The wizard does not carry the whole product with it. It carries the package of the suite

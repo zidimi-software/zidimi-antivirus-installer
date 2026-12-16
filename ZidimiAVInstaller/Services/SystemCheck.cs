@@ -24,8 +24,8 @@ public static class SystemCheck
         {
             Title = InstallerStrings.T("check_windows"),
             Detail = modern
-                ? "Windows 10 or newer is needed for the services and the shield."
-                : "This version of Windows is too old for the services.",
+                ? InstallerStrings.T("check_windows_ok")
+                : InstallerStrings.T("check_windows_fail"),
             State = modern ? CheckState.Pass : CheckState.Fail,
             Value = Environment.OSVersion.VersionString
         });
@@ -37,7 +37,9 @@ public static class SystemCheck
             Title = InstallerStrings.T("check_admin"),
             Detail = InstallerStrings.T("check_admin_warning"),
             State = admin ? CheckState.Pass : CheckState.Warning,
-            Value = admin ? "Administrator" : "Standard user"
+            Value = admin
+                ? InstallerStrings.T("check_admin_value_admin")
+                : InstallerStrings.T("check_admin_value_user")
         });
 
         // 3. The runtime of the program.
@@ -45,7 +47,7 @@ public static class SystemCheck
         model.Checks.Add(new CheckItem
         {
             Title = InstallerStrings.T("check_runtime"),
-            Detail = "The program needs the .NET 8 runtime, the desktop version.",
+            Detail = InstallerStrings.T("check_runtime_body"),
             State = CheckState.Pass,
             Value = framework
         });
@@ -66,9 +68,9 @@ public static class SystemCheck
         model.Checks.Add(new CheckItem
         {
             Title = InstallerStrings.T("check_disk"),
-            Detail = "The services, the signatures and the quarantine need some room on the disk.",
+            Detail = InstallerStrings.T("check_disk_body"),
             State = enoughSpace ? CheckState.Pass : CheckState.Warning,
-            Value = free > 0 ? FormatSize(free) : "unknown"
+            Value = free > 0 ? FormatSize(free) : InstallerStrings.T("value_unknown")
         });
 
         // 5. What is already installed.
@@ -83,27 +85,27 @@ public static class SystemCheck
         {
             Title = InstallerStrings.T("check_installed"),
             Detail = installed == 0
-                ? "Zidimi Antivirus is not installed on this computer yet."
-                : "The existing services are replaced by the new ones.",
+                ? InstallerStrings.T("check_installed_none")
+                : InstallerStrings.T("check_installed_existing"),
             State = installed == 0 ? CheckState.Pass : CheckState.Warning,
             Value = installed + " / " + status.Count
         });
 
         // 6. The shared data folder.
         bool dataReady = false;
-        string dataDetail = "The folder is created when the installation starts.";
+        string dataDetail = InstallerStrings.T("check_data_missing");
         try
         {
             string root = InstallerEngine.DataRoot;
             if (Directory.Exists(root))
             {
                 dataReady = true;
-                dataDetail = "The folder exists and the settings are kept in it.";
+                dataDetail = InstallerStrings.T("check_data_exists");
             }
         }
         catch
         {
-            dataDetail = "The folder cannot be read right now.";
+            dataDetail = InstallerStrings.T("check_data_unreadable");
         }
 
         model.Checks.Add(new CheckItem
@@ -133,16 +135,26 @@ public static class SystemCheck
                 ? Path.GetFileName(source.PackagePath)
                 : packageReady
                     ? InstallerEngine.BaseDirectory
-                    : "not found"
+                    : InstallerStrings.T("value_not_found")
         });
     }
 
     /// <summary>Reads the state of the services for the last page of the wizard.</summary>
-    public static void FillServiceStatus(InstallerViewModel model)
+    public static void FillServiceStatus(
+        InstallerViewModel model,
+        IReadOnlyCollection<string>? serviceIds = null)
     {
         model.ServiceStatus.Clear();
 
-        foreach (var service in InstallerEngine.GetStatus())
+        IReadOnlyList<InstallerServiceStatus> statuses = InstallerEngine.GetStatus();
+        if (serviceIds is not null)
+        {
+            statuses = statuses
+                .Where(service => serviceIds.Contains(service.ServiceId, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        foreach (var service in statuses)
         {
             model.ServiceStatus.Add(new CheckItem
             {

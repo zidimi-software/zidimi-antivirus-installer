@@ -63,7 +63,7 @@ public static class ShellExtension
             classKey.SetValue("AppID", ClassId);
 
             using RegistryKey serverKey = classKey.CreateSubKey("LocalServer32")!;
-            serverKey.SetValue(string.Empty, executablePath);
+            serverKey.SetValue(string.Empty, QuoteLocalServerPath(executablePath));
 
             using RegistryKey progIdKey = Registry.ClassesRoot
                 .CreateSubKey(ProgId)!;
@@ -78,6 +78,18 @@ public static class ShellExtension
         {
             return false;
         }
+    }
+
+    /// <summary>Quotes the path of the out-of-process COM server for the shell.</summary>
+    private static string QuoteLocalServerPath(string path)
+    {
+        string value = path.Trim();
+        if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
+        {
+            return value;
+        }
+
+        return '"' + value + '"';
     }
 
     /// <summary>Removes the class of the extension again.</summary>
@@ -175,28 +187,39 @@ public static class ShellExtension
     /// <summary>The programs the shell knows for one file type.</summary>
     private static IReadOnlyList<string> ProgramIdsOf(string extension)
     {
+        var names = new List<string>();
+
+        // The default program of the file type is not necessarily listed in OpenWithProgids.
+        try
+        {
+            using RegistryKey? key = Registry.ClassesRoot.OpenSubKey($@".{extension}");
+            string? defaultProgram = key?.GetValue(null) as string;
+            if (!string.IsNullOrWhiteSpace(defaultProgram)) names.Add(defaultProgram);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException)
+        {
+            // A file type the user cannot read is simply skipped.
+        }
+
         try
         {
             using RegistryKey? key = Registry.ClassesRoot.OpenSubKey(
                 $@".{extension}\OpenWithProgids");
 
-            if (key is null) return Array.Empty<string>();
-
-            var names = new List<string>();
+            if (key is null) return names;
 
             foreach (string name in key.GetValueNames())
             {
                 if (string.IsNullOrWhiteSpace(name)) continue;
-                names.Add(name);
+                if (!names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
             }
-
-            return names;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException)
         {
             // A file type the user cannot read is simply skipped.
-            return Array.Empty<string>();
         }
+
+        return names;
     }
 
     /// <summary>Writes the key that hands the open verb to the extension.</summary>
@@ -204,12 +227,24 @@ public static class ShellExtension
     {
         try
         {
-            using RegistryKey? key = Registry.ClassesRoot.OpenSubKey(keyPath);
+            using RegistryKey? key = Registry.ClassesRoot.OpenSubKey(keyPath, writable: true);
             if (key is null) return false;
 
             // The command has to exist before the shell can delegate it.
             string? command = key.GetValue(string.Empty) as string;
             if (string.IsNullOrWhiteSpace(command)) return false;
+
+            // Another shell extension may already own the open verb. Its registration is
+            // never replaced by Zidimi.
+            using (RegistryKey? existing = key.OpenSubKey("DelegateExecute"))
+            {
+                string? owner = existing?.GetValue(null) as string;
+                if (!string.IsNullOrWhiteSpace(owner) &&
+                    !string.Equals(owner, ClassId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
 
             using RegistryKey delegateKey = key.CreateSubKey("DelegateExecute")!;
             delegateKey.SetValue(string.Empty, ClassId);

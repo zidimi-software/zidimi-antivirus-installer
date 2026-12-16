@@ -43,8 +43,18 @@ public interface IInstallerLog
 /// <summary>What the installer has to do.</summary>
 public sealed class InstallerOptions
 {
-    /// <summary>The services that are installed. Empty means every service of the catalog.</summary>
+    /// <summary>
+    /// The services that are installed. An empty list means every service of the catalog,
+    /// unless <see cref="InstallAllServicesWhenNoneSelected"/> says otherwise.
+    /// </summary>
     public IReadOnlyList<string> ServiceIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// True when an empty service list means that every service should be installed. The
+    /// command line installer uses this default; the wizard turns it off so that a person
+    /// who switches every service off really gets no service.
+    /// </summary>
+    public bool InstallAllServicesWhenNoneSelected { get; init; } = true;
 
     /// <summary>Registers the shell extension that scans a file when it is opened.</summary>
     public bool RegisterShellExtension { get; init; } = true;
@@ -61,6 +71,9 @@ public sealed class InstallerOptions
 
     /// <summary>Starts the services right after they are registered.</summary>
     public bool StartServices { get; init; } = true;
+
+    /// <summary>Registers the services to start automatically when Windows starts.</summary>
+    public bool StartServicesWithWindows { get; init; } = true;
 
     /// <summary>Creates the shared data folder and gives the ordinary users write access.</summary>
     public bool CreateDataFolder { get; init; } = true;
@@ -181,7 +194,11 @@ public static class InstallerEngine
             log.Write(InstallerLogLevel.Step, "Program files");
             log.Write(InstallerLogLevel.Info, "Package: " + source.PackagePath);
 
-            StopInstalledServices(log);
+            if (!StopInstalledServices(log))
+            {
+                log.Write(InstallerLogLevel.Error, "The services did not stop, so the program files were left untouched.");
+                return new InstallerOutcome(false, 0, 1, "The services did not stop.");
+            }
 
             if (!UnpackPackage(source.PackagePath, programFolder, log, out int unpacked, out string? unpackError))
             {
@@ -192,7 +209,7 @@ public static class InstallerEngine
             log.Write(InstallerLogLevel.Success, unpacked + " file(s) written to " + programFolder);
         }
 
-        List<ZidimiServiceInfo> services = SelectedServices(options.ServiceIds);
+        List<ZidimiServiceInfo> services = SelectedServices(options);
         log.Progress("services", 0.05);
 
         for (int index = 0; index < services.Count; index++)
@@ -219,7 +236,7 @@ public static class InstallerEngine
                 continue;
             }
 
-            if (InstallService(svc, exePath, log, options.StartServices) != 0) failed++;
+            if (InstallService(svc, exePath, log, options.StartServices, options.StartServicesWithWindows) != 0) failed++;
             else installed++;
         }
 
@@ -238,7 +255,8 @@ public static class InstallerEngine
             string? application = ResolveApplication(programFolder);
             if (application is null)
             {
-                log.Write(InstallerLogLevel.Warning, "ZidimiAVGui.exe was not found, so the right-click menu was not written.");
+                log.Write(InstallerLogLevel.Error, "ZidimiAVGui.exe was not found, so the right-click menu was not written.");
+                failed++;
             }
             else if (ExplorerContextMenu.RegisterForCurrentUser(application))
             {
@@ -258,7 +276,8 @@ public static class InstallerEngine
             string? shellExe = ResolveShellExtension(programFolder);
             if (shellExe is null)
             {
-                log.Write(InstallerLogLevel.Warning, "The shell extension was not found next to this installer.");
+                log.Write(InstallerLogLevel.Error, "The shell extension was not found next to this installer.");
+                failed++;
             }
             else if (ShellExtension.RegisterClass(shellExe))
             {
@@ -318,16 +337,25 @@ public static class InstallerEngine
             menuRemoved
                 ? "The right-click menu was removed."
                 : "The right-click menu could not be removed.");
+        if (!menuRemoved) failed++;
+
+        bool openHandlersRemoved = ShellExtension.UnregisterScanOnOpen();
+        log.Write(openHandlersRemoved ? InstallerLogLevel.Success : InstallerLogLevel.Error,
+            openHandlersRemoved
+                ? "The scan-on-open handlers were removed."
+                : "The scan-on-open handlers could not be removed.");
+        if (!openHandlersRemoved) failed++;
 
         bool shellRemoved = ShellExtension.UnregisterClass();
         log.Write(shellRemoved ? InstallerLogLevel.Success : InstallerLogLevel.Error,
             shellRemoved
                 ? "The shell extension was removed."
                 : "The shell extension could not be removed.");
+        if (!shellRemoved) failed++;
 
-        if (removeProgramFiles)
+        if (removeProgramFiles && !RemoveProgramFiles(log))
         {
-            RemoveProgramFiles(log);
+            failed++;
         }
 
         log.Progress("done", 1.0);
@@ -338,8 +366,8 @@ public static class InstallerEngine
             return new InstallerOutcome(true, removed, failed, "Every service is uninstalled.");
         }
 
-        log.Write(InstallerLogLevel.Error, failed + " service(s) could not be removed.");
-        return new InstallerOutcome(false, removed, failed, failed + " service(s) could not be removed.");
+        log.Write(InstallerLogLevel.Error, failed + " operation(s) could not be completed.");
+        return new InstallerOutcome(false, removed, failed, failed + " operation(s) could not be completed.");
     }
 
     /// <summary>Starts every service of the suite.</summary>
@@ -351,12 +379,16 @@ public static class InstallerEngine
         List<ZidimiServiceInfo> services = new List<ZidimiServiceInfo>(Services);
         for (int index = 0; index < services.Count; index++)
         {
-            if (token.IsCancellationRequested) break;
+            if (token.IsCancellationRequested)
+            {
+                log.Write(InstallerLogLevel.Warning, "The start was cancelled.");
+                return new InstallerOutcome(false, index, services.Count - index, "Cancelled");
+            }
 
             ZidimiServiceInfo svc = services[index];
             log.Progress(svc.DisplayName, 0.1 + (0.8 * (index + 1) / Math.Max(1, services.Count)));
             var (ok, output) = RunSc("start", svc.ServiceId);
-            if (ok)
+            if (IsServiceRunning(svc.ServiceId) || (ok && WaitForServiceRunning(svc.ServiceId)))
             {
                 log.Write(InstallerLogLevel.Success, svc.DisplayName + " is running.");
             }
@@ -382,18 +414,22 @@ public static class InstallerEngine
         services.Reverse();
         for (int index = 0; index < services.Count; index++)
         {
-            if (token.IsCancellationRequested) break;
+            if (token.IsCancellationRequested)
+            {
+                log.Write(InstallerLogLevel.Warning, "The stop was cancelled.");
+                return new InstallerOutcome(false, index, services.Count - index, "Cancelled");
+            }
 
             ZidimiServiceInfo svc = services[index];
             log.Progress(svc.DisplayName, 0.1 + (0.8 * (index + 1) / Math.Max(1, services.Count)));
-            var (ok, output) = RunSc("stop", svc.ServiceId);
-            if (ok)
+            RunSc("stop", svc.ServiceId);
+            if (WaitForServiceStopped(svc.ServiceId))
             {
                 log.Write(InstallerLogLevel.Success, svc.DisplayName + " is stopped.");
             }
             else
             {
-                log.Write(InstallerLogLevel.Error, svc.DisplayName + " did not stop: " + output.Trim());
+                log.Write(InstallerLogLevel.Error, svc.DisplayName + " did not stop.");
                 failed++;
             }
         }
@@ -495,6 +531,12 @@ public static class InstallerEngine
             return 0;
         }
 
+        if (!IsSafeVersionName(version))
+        {
+            log.Write(InstallerLogLevel.Error, "The pending version name is not safe, so the update was not applied.");
+            return 1;
+        }
+
         string staged = Path.Combine(ZidimiInstallerPaths.StagingFolder, "software", version);
         if (!Directory.Exists(staged))
         {
@@ -534,7 +576,8 @@ public static class InstallerEngine
         }
 
         log.Write(InstallerLogLevel.Step, "Services");
-        StartAll(log);
+        InstallerOutcome startOutcome = StartAll(log);
+        if (!startOutcome.Success) failed++;
 
         log.Progress("done", 1.0);
         log.Write(failed == 0 ? InstallerLogLevel.Success : InstallerLogLevel.Error,
@@ -542,15 +585,41 @@ public static class InstallerEngine
         return failed == 0 ? 0 : 1;
     }
 
-    /// <summary>The services the caller asked for, or every service when nothing was chosen.</summary>
-    static List<ZidimiServiceInfo> SelectedServices(IReadOnlyList<string> serviceIds)
+    /// <summary>
+    /// True when a version can be used as one folder name. A version comes from a status file
+    /// that an ordinary user can change, so a path such as "..\..\other" must never be
+    /// accepted here.
+    /// </summary>
+    static bool IsSafeVersionName(string version)
     {
-        if (serviceIds.Count == 0) return new List<ZidimiServiceInfo>(Services);
+        if (string.IsNullOrWhiteSpace(version)) return false;
+        if (version is "." or "..") return false;
+
+        foreach (char character in version)
+        {
+            if (!char.IsLetterOrDigit(character) && character is not ('.' or '-' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The services the caller asked for, or every service when nothing was chosen.</summary>
+    static List<ZidimiServiceInfo> SelectedServices(InstallerOptions options)
+    {
+        if (options.ServiceIds.Count == 0)
+        {
+            return options.InstallAllServicesWhenNoneSelected
+                ? new List<ZidimiServiceInfo>(Services)
+                : new List<ZidimiServiceInfo>();
+        }
 
         var chosen = new List<ZidimiServiceInfo>();
         foreach (ZidimiServiceInfo svc in Services)
         {
-            foreach (string id in serviceIds)
+            foreach (string id in options.ServiceIds)
             {
                 if (string.Equals(id, svc.ServiceId, StringComparison.OrdinalIgnoreCase))
                 {
@@ -588,7 +657,12 @@ public static class InstallerEngine
     }
 
     /// <summary>Registers one service and starts it.</summary>
-    static int InstallService(ZidimiServiceInfo svc, string exePath, IInstallerLog log, bool start)
+    static int InstallService(
+        ZidimiServiceInfo svc,
+        string exePath,
+        IInstallerLog log,
+        bool start,
+        bool startWithWindows)
     {
         if (ServiceExists(svc.ServiceId))
         {
@@ -596,10 +670,10 @@ public static class InstallerEngine
             RunSc("stop", svc.ServiceId);
 
             // The service is given time to stop, so that its files can be written.
-            DateTime stopDeadline = DateTime.Now.AddSeconds(20);
-            while (IsServiceRunning(svc.ServiceId) && DateTime.Now < stopDeadline)
+            if (!WaitForServiceStopped(svc.ServiceId))
             {
-                Thread.Sleep(500);
+                log.Write(InstallerLogLevel.Error, "The old service did not stop, so its registration was left alone.");
+                return 1;
             }
 
             log.Write(InstallerLogLevel.Info, "Deleting the old registration...");
@@ -614,7 +688,7 @@ public static class InstallerEngine
         }
 
         log.Write(InstallerLogLevel.Info, "Registering the service...");
-        var (ok, output) = CreateService(svc, exePath);
+        var (ok, output) = CreateService(svc, exePath, startWithWindows);
 
         if (!ok)
         {
@@ -638,9 +712,16 @@ public static class InstallerEngine
         {
             log.Write(InstallerLogLevel.Info, "Starting the service...");
             var (startOk, startOutput) = RunSc("start", svc.ServiceId);
-            Thread.Sleep(1500);
-            if (startOk) log.Write(InstallerLogLevel.Success, "The service is running.");
-            else log.Write(InstallerLogLevel.Warning, "Did not start: " + startOutput.Trim());
+            if (startOk && WaitForServiceRunning(svc.ServiceId))
+            {
+                log.Write(InstallerLogLevel.Success, "The service is running.");
+            }
+            else
+            {
+                log.Write(InstallerLogLevel.Error,
+                    "The service did not start: " + (startOutput.Trim().Length > 0 ? startOutput.Trim() : "the service did not reach the running state."));
+                return 1;
+            }
         }
 
         return 0;
@@ -650,13 +731,13 @@ public static class InstallerEngine
     /// Registers the service. The binary path is given last, because that is the only order
     /// every version of sc.exe understands.
     /// </summary>
-    static (bool Ok, string Output) CreateService(ZidimiServiceInfo svc, string exePath)
+    static (bool Ok, string Output) CreateService(ZidimiServiceInfo svc, string exePath, bool startWithWindows)
     {
         string[] arguments =
         {
             "create", svc.ServiceId,
             "type=", "own",
-            "start=", "auto",
+            "start=", startWithWindows ? "auto" : "demand",
             "error=", "normal",
             "DisplayName=", ScValue(svc.DisplayName),
             "obj=", "LocalSystem",
@@ -691,18 +772,34 @@ public static class InstallerEngine
 
         log.Write(InstallerLogLevel.Info, "Stopping the service...");
         RunSc("stop", svc.ServiceId);
-        Thread.Sleep(1000);
+        if (!WaitForServiceStopped(svc.ServiceId))
+        {
+            log.Write(InstallerLogLevel.Error, "The service did not stop, so it was not removed.");
+            return 1;
+        }
 
         log.Write(InstallerLogLevel.Info, "Deleting the registration...");
         var (ok, output) = RunSc("delete", svc.ServiceId);
-        if (ok)
+        if (!ok)
         {
-            log.Write(InstallerLogLevel.Success, "Removed " + svc.ServiceId);
-            return 0;
+            log.Write(InstallerLogLevel.Error, "Could not remove " + svc.ServiceId + ": " + output.Trim());
+            return 1;
         }
 
-        log.Write(InstallerLogLevel.Error, "Could not remove " + svc.ServiceId + ": " + output.Trim());
-        return 1;
+        DateTime deadline = DateTime.Now.AddSeconds(20);
+        while (ServiceExists(svc.ServiceId) && DateTime.Now < deadline)
+        {
+            Thread.Sleep(500);
+        }
+
+        if (ServiceExists(svc.ServiceId))
+        {
+            log.Write(InstallerLogLevel.Error, "The service is still marked for deletion.");
+            return 1;
+        }
+
+        log.Write(InstallerLogLevel.Success, "Removed " + svc.ServiceId);
+        return 0;
     }
 
     /// <summary>
@@ -717,9 +814,64 @@ public static class InstallerEngine
 
     /// <summary>True when the service control manager says that the service is running.</summary>
     static bool IsServiceRunning(string serviceName)
+        => TryGetServiceStateCode(serviceName, out int stateCode) && stateCode == 4;
+
+    /// <summary>Reads the numeric state of a service from sc.exe.</summary>
+    static bool TryGetServiceStateCode(string serviceName, out int stateCode)
     {
+        stateCode = 0;
         var (ok, output) = RunSc("query", serviceName);
-        return ok && output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase);
+        if (!ok) return false;
+
+        foreach (string line in output.Split('\n'))
+        {
+            int separator = line.IndexOf(':');
+            if (separator < 0) continue;
+            if (!line[..separator].Trim().Equals("STATE", StringComparison.OrdinalIgnoreCase)) continue;
+
+            string value = line[(separator + 1)..].Trim();
+            int space = value.IndexOf(' ');
+            if (space > 0) value = value[..space];
+            return int.TryParse(value, out stateCode);
+        }
+
+        return false;
+    }
+
+    /// <summary>Waits until a service is stopped or has gone from the service manager.</summary>
+    static bool WaitForServiceStopped(string serviceName, int timeoutSeconds = 20)
+    {
+        DateTime deadline = DateTime.Now.AddSeconds(timeoutSeconds);
+        do
+        {
+            if (TryGetServiceStateCode(serviceName, out int stateCode))
+            {
+                if (stateCode == 1) return true;
+            }
+            else if (!ServiceExists(serviceName))
+            {
+                return true;
+            }
+
+            Thread.Sleep(500);
+        }
+        while (DateTime.Now < deadline);
+
+        return false;
+    }
+
+    /// <summary>Waits until a service reports that it is running.</summary>
+    static bool WaitForServiceRunning(string serviceName, int timeoutSeconds = 20)
+    {
+        DateTime deadline = DateTime.Now.AddSeconds(timeoutSeconds);
+        do
+        {
+            if (TryGetServiceStateCode(serviceName, out int stateCode) && stateCode == 4) return true;
+            Thread.Sleep(500);
+        }
+        while (DateTime.Now < deadline);
+
+        return false;
     }
 
     static int GetServicePid(string serviceName)
@@ -981,14 +1133,28 @@ public static class InstallerEngine
     }
 
     /// <summary>Stops the services that are running, so that their files can be written.</summary>
-    static void StopInstalledServices(IInstallerLog log)
+    static bool StopInstalledServices(IInstallerLog log)
     {
+        bool allStopped = true;
+
         foreach (ZidimiServiceInfo svc in Services)
         {
             if (!ServiceExists(svc.ServiceId)) continue;
             log.Write(InstallerLogLevel.Info, "Stopping " + svc.DisplayName + "...");
             RunSc("stop", svc.ServiceId);
+
+            if (WaitForServiceStopped(svc.ServiceId))
+            {
+                log.Write(InstallerLogLevel.Success, svc.DisplayName + " is stopped.");
+            }
+            else
+            {
+                log.Write(InstallerLogLevel.Error, svc.DisplayName + " did not stop.");
+                allStopped = false;
+            }
         }
+
+        return allStopped;
     }
 
     /// <summary>
@@ -996,10 +1162,10 @@ public static class InstallerEngine
     /// the settings, the quarantine and the signatures belong to the person, not to the
     /// program.
     /// </summary>
-    static void RemoveProgramFiles(IInstallerLog log)
+    static bool RemoveProgramFiles(IInstallerLog log)
     {
         string folder = InstallFolder;
-        if (!Directory.Exists(folder)) return;
+        if (!Directory.Exists(folder)) return true;
 
         log.Write(InstallerLogLevel.Step, "Program files");
         log.Write(InstallerLogLevel.Info, folder);
@@ -1014,8 +1180,8 @@ public static class InstallerEngine
         }
         catch (Exception ex)
         {
-            log.Write(InstallerLogLevel.Warning, "The folder could not be read: " + ex.Message);
-            return;
+            log.Write(InstallerLogLevel.Error, "The folder could not be read: " + ex.Message);
+            return false;
         }
 
         foreach (string file in files)
@@ -1042,8 +1208,14 @@ public static class InstallerEngine
             catch { }
         }
 
-        if (failed == 0) log.Write(InstallerLogLevel.Success, removed + " file(s) removed.");
-        else log.Write(InstallerLogLevel.Warning, removed + " file(s) removed, " + failed + " could not be removed.");
+        if (failed == 0)
+        {
+            log.Write(InstallerLogLevel.Success, removed + " file(s) removed.");
+            return true;
+        }
+
+        log.Write(InstallerLogLevel.Error, removed + " file(s) removed, " + failed + " could not be removed.");
+        return false;
     }
 
     /// <summary>

@@ -28,6 +28,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
     CancellationTokenSource? _cancellation;
     int _step;
     bool _removeMode;
+    IReadOnlyCollection<string>? _serviceStatusFilter;
 
     /// <summary>The panel behind every step of the sidebar.</summary>
     int[] _panels = { PanelWelcome, PanelCheck, PanelComponents, PanelInstall, PanelFinish };
@@ -152,7 +153,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
                     _model.Headline = InstallerStrings.T(_model.InstallSucceeded ? "finish_installed_title" : "finish_failed_title");
                     _model.SubHeadline = InstallerStrings.T(_model.InstallSucceeded ? "finish_installed_body" : "finish_failed_body");
                 }
-                SystemCheck.FillServiceStatus(_model);
+                SystemCheck.FillServiceStatus(_model, _serviceStatusFilter);
                 break;
         }
 
@@ -238,8 +239,10 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
 
     void SetLanguage(InstallerLanguage language)
     {
-        InstallerStrings.SetLanguage(language);
-        RefreshText();
+        // SetLanguage raises LanguageChanged, which refreshes the window. When the language
+        // did not change there is no event, so the text is refreshed here instead.
+        if (InstallerStrings.Language == language) RefreshText();
+        else InstallerStrings.SetLanguage(language);
     }
 
     // ------------------------------------------------------------------ the buttons
@@ -269,10 +272,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         {
             if (_step == 1)
             {
-                if (!InstallerEngine.IsAdministrator() && !AskForAdministrator())
-                {
-                    return;
-                }
+                if (!EnsureAdministrator()) return;
 
                 GoToStep(2);
                 await RunUninstallAsync();
@@ -285,10 +285,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         {
             // The services can only be registered by an administrator. The wizard asks for
             // the rights and starts again with them.
-            if (!InstallerEngine.IsAdministrator() && !AskForAdministrator())
-            {
-                return;
-            }
+            if (!EnsureAdministrator()) return;
 
             GoToStep(3);
             await RunInstallAsync();
@@ -326,11 +323,14 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
     void CancelButton_Click(object sender, RoutedEventArgs e) => _cancellation?.Cancel();
 
     /// <summary>
-    /// Asks Windows for the rights of an administrator and starts the wizard again with them.
-    /// False when the person said no, so the work does not start.
+    /// Makes sure that the work may continue in this process. When administrator rights are
+    /// needed, a new elevated copy of the wizard is started and this copy stops. False means
+    /// that the work must not continue here.
     /// </summary>
-    bool AskForAdministrator()
+    bool EnsureAdministrator()
     {
+        if (InstallerEngine.IsAdministrator()) return true;
+
         MessageBoxResult answer = MessageBox.Show(
             this,
             InstallerStrings.T("check_admin_warning") + "\n\n" + InstallerStrings.T("check_elevate_hint"),
@@ -349,10 +349,11 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "Zidimi", MessageBoxButton.OK, MessageBoxImage.Information);
-            return false;
         }
 
-        return true;
+        // The elevated copy owns the work from now on. The unelevated copy must not start
+        // the same installation in parallel.
+        return false;
     }
 
     void LaunchButton_Click(object sender, RoutedEventArgs e)
@@ -402,16 +403,34 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         _model.Log.Clear();
         _model.Progress = 0;
 
+        List<string> selectedServices = _model.Components
+            .Where(c => c.IsSelected)
+            .Select(c => c.Id)
+            .ToList();
+
         var options = new InstallerOptions
         {
-            ServiceIds = _model.Components.Where(c => c.IsSelected).Select(c => c.Id).ToList(),
+            ServiceIds = selectedServices,
+            InstallAllServicesWhenNoneSelected = false,
             RegisterShellExtension = _model.ShellSelected,
             RegisterExplorerMenu = _model.MenuSelected,
-            StartServices = _model.StartSelected
+            StartServices = _model.StartSelected,
+            StartServicesWithWindows = _model.StartSelected
         };
 
-        InstallerOutcome outcome = await Task.Run(
-            () => InstallerEngine.Install(options, this, _cancellation.Token));
+        _serviceStatusFilter = selectedServices;
+
+        InstallerOutcome outcome;
+        try
+        {
+            outcome = await Task.Run(
+                () => InstallerEngine.Install(options, this, _cancellation.Token));
+        }
+        catch (Exception ex)
+        {
+            _model.AddLog(InstallerLogLevel.Error, "The installation stopped with an error: " + ex.Message);
+            outcome = new InstallerOutcome(false, 0, 1, "The installation stopped with an error.");
+        }
 
         ShowOutcome(outcome, installed: true);
 
@@ -424,8 +443,19 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         _model.Log.Clear();
         _model.Progress = 0;
 
-        InstallerOutcome outcome = await Task.Run(
-            () => InstallerEngine.Uninstall(this, _cancellation.Token));
+        _serviceStatusFilter = null;
+
+        InstallerOutcome outcome;
+        try
+        {
+            outcome = await Task.Run(
+                () => InstallerEngine.Uninstall(this, _cancellation.Token));
+        }
+        catch (Exception ex)
+        {
+            _model.AddLog(InstallerLogLevel.Error, "The removal stopped with an error: " + ex.Message);
+            outcome = new InstallerOutcome(false, 0, 1, "The removal stopped with an error.");
+        }
 
         ShowOutcome(outcome, installed: false);
 
