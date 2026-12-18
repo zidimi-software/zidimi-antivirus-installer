@@ -36,21 +36,21 @@ When the work needs administrator rights, the wizard asks Windows for them and s
 
 ## How it is built
 
-The wizard does not do the work itself. It drives the **installer engine**, which lives in this
-repository in the project `ZidimiAVInstallerEngine`: the catalogue of the services, the folders
+The wizard does not do the work itself. It drives the **installer engine** of the suite
+repository, in the project `ZidimiAVInstallerEngine`: the catalogue of the services, the folders
 that the installer and the suite share, the registration of the Explorer menu and of the shell
 extension, and the part that puts the services on the computer.
 
-The solution of this repository stands on its own. It references:
+The solution of this repository references:
 
 | Reference | What it brings |
 |---|---|
-| `ZidimiAVInstallerEngine` (this repository) | the engine that does the real work |
+| `ZidimiAVInstallerEngine` (suite repository) | the engine that does the real work |
 | [`zidimi-sdk`](../../zidimi-sdk) → `Zidimi.UI.Wpf` | the control suite, so the wizard looks like the window of the product |
 | the framework itself | the zip support of .NET, for the package `ZidimiAVSuite.zip` |
 
-Nothing else: the solution does **not** reference the repository of the suite. The suite is only
-read at build time, to pack its program files into the package.
+Nothing else: the solution does **not** reference any other project of the suite. The suite
+output is only read at build time, to pack its program files into the package.
 
 The command line installer `ZidimiAVKernelInstaller.exe` of the suite repository is the console
 front of the same engine, so both do exactly the same thing.
@@ -90,9 +90,10 @@ dotnet build zidimi-antivirus-installer.slnx -c Debug -p:ZidimiSuiteRoot="D:\som
 
 #### Why there is a `Directory.Build.rsp`
 
-The wizard uses a project of the SDK, and that project is not part of this solution. When a
-solution is built, MSBuild takes the configuration away from the projects it builds as references
-and makes them with their own default, which is **Debug**. Without the response file in the root
+The wizard uses the installer engine of the suite repository and projects of the SDK, and they
+are not part of this solution. When a solution is built, MSBuild takes the configuration away
+from the projects it builds as references and makes them with their own default, which is
+**Debug**. Without the response file in the root
 of this repository, a release build would be half Debug and half Release, and the release folder
 would hold libraries that were never meant to ship.
 
@@ -123,8 +124,7 @@ package: it is small, and it installs the suite where it belongs.
 ## The command line installer
 
 The engine also ships as a program of its own, `ZidimiAVKernelInstaller.exe`. It is part of the
-suite repository, drives the same engine of this repository, and does the same work without a
-window:
+suite repository, drives the same engine there, and does the same work without a window:
 
 ```powershell
 ZidimiAVKernelInstaller.exe /install      # install all services next to the installer
@@ -141,13 +141,6 @@ ZidimiAVKernelInstaller.exe /dry-run      # preview the files that will be insta
 
 ```
 zidimi-antivirus-installer/
-├── ZidimiAVInstallerEngine/            the engine - the part that does the real work
-│   ├── InstallerEngine.cs              install, uninstall, start, stop, update
-│   ├── ZidimiServiceCatalog.cs         the four services and what they do
-│   ├── ZidimiInstallerPaths.cs         the folders the installer and the suite share
-│   ├── StagedUpdateState.cs            what the updater left behind
-│   ├── ExplorerContextMenu.cs          the right-click menu of Explorer
-│   └── ShellExtension.cs               the shell extension of Windows
 ├── ZidimiAVInstaller/
 │   ├── App.xaml / App.xaml.cs          the application and its theme dictionaries
 │   ├── MainWindow.xaml / .cs           the window of the wizard

@@ -51,8 +51,12 @@
       Directory.Build.rsp in the root of this repository keeps the configuration of the
       build for the projects of the SDK and for everything they use in turn.
     -->
-    <!-- The engine that does the real work is shared with the command line kernel installer. -->
-    <ProjectReference Include="..\ZidimiAVInstallerEngine\ZidimiAVInstallerEngine.csproj" />
+    <!--
+      The engine that does the real work lives in the suite repository and is shared with the
+      command line kernel installer there. It is taken from the suite folder next to this one,
+      the same folder ZidimiSuiteRoot points at.
+    -->
+    <ProjectReference Include="$(ZidimiSuiteRoot)ZidimiAVInstallerEngine\ZidimiAVInstallerEngine.csproj" />
     <!-- The control suite of the SDK, so the wizard looks like the window of the product. -->
     <ProjectReference Include="..\..\zidimi-sdk\src\Zidimi.UI.Wpf\Zidimi.UI.Wpf.csproj" />
   </ItemGroup>
