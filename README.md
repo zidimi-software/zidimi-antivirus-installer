@@ -36,26 +36,26 @@ When the work needs administrator rights, the wizard asks Windows for them and s
 
 ## How it is built
 
-The wizard does not do the work itself. It drives the **installer engine** of the suite
-repository, in the project `ZidimiAVInstallerEngine`: the catalogue of the services, the folders
-that the installer and the suite share, the registration of the Explorer menu and of the shell
-extension, and the part that puts the services on the computer.
+The wizard does not do the work itself. It drives the **installer engine** of this repository,
+in the project `ZidimiAVInstallerEngine`: the catalogue of the services, the folders of the
+suite, the registration of the Explorer menu and of the shell extension, and the part that
+puts the services on the computer.
 
 The solution of this repository references:
 
 | Reference | What it brings |
 |---|---|
-| `ZidimiAVInstallerEngine` (suite repository) | the engine that does the real work |
+| `ZidimiAVInstallerEngine` (this repository) | the engine that does the real work |
 | [`zidimi-sdk`](../../zidimi-sdk) → `Zidimi.UI.Wpf` | the control suite, so the wizard looks like the window of the product |
 | the framework itself | the zip support of .NET, for the package `ZidimiAVSuite.zip` |
 
-Nothing else: the solution does **not** reference any other project of the suite. The suite
-output is only read at build time, to pack its program files into the package.
+Nothing else: the solution does **not** reference any project of the suite repository. The
+suite output is only read at build time, to pack its program files into the package.
 
-The command line installer `ZidimiAVKernelInstaller.exe` of the suite repository is the console
+The command line installer `ZidimiAVKernelInstaller.exe` of this repository is the console
 front of the same engine, so both do exactly the same thing.
 
-The three repositories are expected next to each other:
+The repositories are expected next to each other:
 
 ```
 D:\Data\Tailieu\Projects\CSharp\
@@ -123,8 +123,8 @@ package: it is small, and it installs the suite where it belongs.
 
 ## The command line installer
 
-The engine also ships as a program of its own, `ZidimiAVKernelInstaller.exe`. It is part of the
-suite repository, drives the same engine there, and does the same work without a window:
+The engine also ships as a program of its own, `ZidimiAVKernelInstaller.exe`. It is part of this
+repository, drives the same engine, and does the same work without a window:
 
 ```powershell
 ZidimiAVKernelInstaller.exe /install      # install all services next to the installer
@@ -152,6 +152,8 @@ zidimi-antivirus-installer/
 │   │   └── ThemeManager.cs             light, dark and the theme of Windows
 │   ├── Themes/Installer.xaml           the styles of the wizard
 │   └── Assets/app.ico                  the icon of the program
+├── ZidimiAVInstallerEngine/            the engine that does the real work
+├── ZidimiAVKernelInstaller/            the console front of the engine
 ├── screenshot/                         the pictures of the wizard
 ├── Directory.Build.rsp                 keeps the configuration of the build for the
 │                                       projects of the SDK

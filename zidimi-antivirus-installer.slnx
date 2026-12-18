@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="ZidimiAVInstaller/ZidimiAVInstaller.csproj" />
+  <Project Path="ZidimiAVInstallerEngine/ZidimiAVInstallerEngine.csproj" />
+  <Project Path="ZidimiAVKernelInstaller/ZidimiAVKernelInstaller.csproj" />
 </Solution>

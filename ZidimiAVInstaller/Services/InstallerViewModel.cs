@@ -133,6 +133,7 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
 {
     readonly Dispatcher _dispatcher;
 
+    string _windowTitle = "Zidimi Antivirus";
     string _appName = "Zidimi Antivirus";
     string _versionText = string.Empty;
     string _headline = string.Empty;
@@ -148,6 +149,19 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
     string _whatBody = string.Empty;
     string _servicesTitle = string.Empty;
     string _integrationTitle = string.Empty;
+    string _componentsLabel = string.Empty;
+    string _progressLabel = string.Empty;
+    string _restartHintText = string.Empty;
+    string _welcomeTermsText = string.Empty;
+    string _welcomeTermsPrefix = string.Empty;
+    string _welcomeTermsLink = string.Empty;
+    string _welcomeTermsAnd = string.Empty;
+    string _welcomePrivacyLink = string.Empty;
+    string _welcomeTermsSuffix = string.Empty;
+    string _welcomeSamplesText = string.Empty;
+    bool _restartHintVisible;
+    bool _welcomeTermsAccepted = true;
+    bool _welcomeSamplesAccepted;
     string _folderTitle = string.Empty;
     string _installFolder = string.Empty;
     string _adminHint = string.Empty;
@@ -178,17 +192,16 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
     double _progress;
     string _stage = string.Empty;
 
-    /// <summary>Creates the model and the five steps of the wizard.</summary>
+    /// <summary>Creates the model and the four steps of the wizard.</summary>
     public InstallerViewModel(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
         Steps = new ObservableCollection<StepItem>
         {
-            new() { Number = 1, Title = InstallerStrings.T("nav_welcome"), Subtitle = InstallerStrings.T("nav_welcome_sub") },
-            new() { Number = 2, Title = InstallerStrings.T("nav_check"), Subtitle = InstallerStrings.T("nav_check_sub") },
-            new() { Number = 3, Title = InstallerStrings.T("nav_components"), Subtitle = InstallerStrings.T("nav_components_sub") },
-            new() { Number = 4, Title = InstallerStrings.T("nav_install"), Subtitle = InstallerStrings.T("nav_install_sub") },
-            new() { Number = 5, Title = InstallerStrings.T("nav_finish"), Subtitle = InstallerStrings.T("nav_finish_sub") }
+            new() { Number = 1, Title = InstallerStrings.T("nav_welcome") },
+            new() { Number = 2, Title = InstallerStrings.T("nav_options") },
+            new() { Number = 3, Title = InstallerStrings.T("nav_install") },
+            new() { Number = 4, Title = InstallerStrings.T("nav_finish") }
         };
 
         Languages = new ObservableCollection<InstallerLanguageOption>(InstallerStrings.AvailableLanguages);
@@ -201,7 +214,7 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
         ServiceSummary = new ObservableCollection<ServiceSummaryItem>();
     }
 
-    /// <summary>The five steps in the sidebar.</summary>
+    /// <summary>The steps in the sidebar.</summary>
     public ObservableCollection<StepItem> Steps { get; }
 
     /// <summary>The languages the person can pick in the combobox.</summary>
@@ -225,6 +238,7 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
     /// <summary>Raised after a line was added to the log.</summary>
     public event EventHandler? LogAppended;
 
+    public string WindowTitle { get => _windowTitle; set => SetText(ref _windowTitle, value); }
     public string AppName { get => _appName; set => SetText(ref _appName, value); }
     public string VersionText { get => _versionText; set => SetText(ref _versionText, value); }
     public string Headline { get => _headline; set => SetText(ref _headline, value); }
@@ -240,6 +254,37 @@ public sealed class InstallerViewModel : INotifyPropertyChanged
     public string WhatBody { get => _whatBody; set => SetText(ref _whatBody, value); }
     public string ServicesTitle { get => _servicesTitle; set => SetText(ref _servicesTitle, value); }
     public string IntegrationTitle { get => _integrationTitle; set => SetText(ref _integrationTitle, value); }
+    public string ComponentsLabel { get => _componentsLabel; set => SetText(ref _componentsLabel, value); }
+    public string ProgressLabel { get => _progressLabel; set => SetText(ref _progressLabel, value); }
+    public string RestartHintText { get => _restartHintText; set => SetText(ref _restartHintText, value); }
+    public string WelcomeTermsText { get => _welcomeTermsText; set => SetText(ref _welcomeTermsText, value); }
+    public string WelcomeTermsPrefix { get => _welcomeTermsPrefix; set => SetText(ref _welcomeTermsPrefix, value); }
+    public string WelcomeTermsLink { get => _welcomeTermsLink; set => SetText(ref _welcomeTermsLink, value); }
+    public string WelcomeTermsAnd { get => _welcomeTermsAnd; set => SetText(ref _welcomeTermsAnd, value); }
+    public string WelcomePrivacyLink { get => _welcomePrivacyLink; set => SetText(ref _welcomePrivacyLink, value); }
+    public string WelcomeTermsSuffix { get => _welcomeTermsSuffix; set => SetText(ref _welcomeTermsSuffix, value); }
+    public string WelcomeSamplesText { get => _welcomeSamplesText; set => SetText(ref _welcomeSamplesText, value); }
+
+    /// <summary>True when the person agrees to the terms of use and the privacy policy.</summary>
+    public bool WelcomeTermsAccepted
+    {
+        get => _welcomeTermsAccepted;
+        set { if (_welcomeTermsAccepted != value) { _welcomeTermsAccepted = value; OnChanged(); } }
+    }
+
+    /// <summary>True when the person agrees to send suspicious files anonymously.</summary>
+    public bool WelcomeSamplesAccepted
+    {
+        get => _welcomeSamplesAccepted;
+        set { if (_welcomeSamplesAccepted != value) { _welcomeSamplesAccepted = value; OnChanged(); } }
+    }
+
+    /// <summary>True when the last page should tell the person to restart Windows.</summary>
+    public bool RestartHintVisible
+    {
+        get => _restartHintVisible;
+        set { if (_restartHintVisible != value) { _restartHintVisible = value; OnChanged(); } }
+    }
     public string FolderTitle { get => _folderTitle; set => SetText(ref _folderTitle, value); }
     public string InstallFolder { get => _installFolder; set => SetText(ref _installFolder, value); }
     public string AdminHint { get => _adminHint; set => SetText(ref _adminHint, value); }

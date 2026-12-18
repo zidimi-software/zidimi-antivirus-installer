@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Navigation;
 using ZidimiAVInstaller.Services;
 using ZidimiAVInstallerEngine;
 
@@ -17,12 +19,11 @@ namespace ZidimiAVInstaller;
 /// </summary>
 public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, IInstallerLog
 {
-    /// <summary>The panels of the window: welcome, check, components, install, finish.</summary>
+    /// <summary>The panels of the window: welcome, options, installing, done.</summary>
     const int PanelWelcome = 0;
-    const int PanelCheck = 1;
-    const int PanelComponents = 2;
-    const int PanelInstall = 3;
-    const int PanelFinish = 4;
+    const int PanelOptions = 1;
+    const int PanelInstall = 2;
+    const int PanelFinish = 3;
 
     readonly InstallerViewModel _model;
     CancellationTokenSource? _cancellation;
@@ -31,7 +32,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
     IReadOnlyCollection<string>? _serviceStatusFilter;
 
     /// <summary>The panel behind every step of the sidebar.</summary>
-    int[] _panels = { PanelWelcome, PanelCheck, PanelComponents, PanelInstall, PanelFinish };
+    int[] _panels = { PanelWelcome, PanelOptions, PanelInstall, PanelFinish };
 
     public MainWindow()
     {
@@ -43,11 +44,29 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         _model.LogAppended += (_, _) => LogScroll.ScrollToEnd();
         InstallerStrings.LanguageChanged += (_, _) => RefreshText();
 
-        // The wizard starts in English. The combobox in the sidebar brings the other
+        // The wizard starts in English. The combobox on the welcome page brings the other
         // languages; every one of them is written in its own language.
         SetLanguage(InstallerStrings.DefaultLanguage);
         BuildComponents();
         GoToStep(0);
+    }
+
+    // ------------------------------------------------------------------ window frame
+
+    void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
+
+    void Link_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch
+        {
+            // No browser is available on this machine.
+        }
+
+        e.Handled = true;
     }
 
     // ------------------------------------------------------------------ steps
@@ -59,44 +78,47 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         _model.Steps.Add(new StepItem
         {
             Number = 1,
-            Title = InstallerStrings.T("nav_welcome"),
-            Subtitle = InstallerStrings.T("nav_welcome_sub")
-        });
-
-        _model.Steps.Add(new StepItem
-        {
-            Number = 2,
-            Title = InstallerStrings.T("nav_check"),
-            Subtitle = InstallerStrings.T("nav_check_sub")
+            Title = InstallerStrings.T("nav_welcome")
         });
 
         if (!_removeMode)
         {
             _model.Steps.Add(new StepItem
             {
-                Number = 3,
-                Title = InstallerStrings.T("nav_components"),
-                Subtitle = InstallerStrings.T("nav_components_sub")
+                Number = 2,
+                Title = InstallerStrings.T("nav_options")
             });
+
+            _model.Steps.Add(new StepItem
+            {
+                Number = 3,
+                Title = InstallerStrings.T("nav_install")
+            });
+
+            _model.Steps.Add(new StepItem
+            {
+                Number = 4,
+                Title = InstallerStrings.T("nav_finish")
+            });
+
+            _panels = new[] { PanelWelcome, PanelOptions, PanelInstall, PanelFinish };
         }
-
-        _model.Steps.Add(new StepItem
+        else
         {
-            Number = _removeMode ? 3 : 4,
-            Title = InstallerStrings.T("nav_install"),
-            Subtitle = InstallerStrings.T("nav_install_sub")
-        });
+            _model.Steps.Add(new StepItem
+            {
+                Number = 2,
+                Title = InstallerStrings.T("nav_remove")
+            });
 
-        _model.Steps.Add(new StepItem
-        {
-            Number = _removeMode ? 4 : 5,
-            Title = InstallerStrings.T("nav_finish"),
-            Subtitle = InstallerStrings.T("nav_finish_sub")
-        });
+            _model.Steps.Add(new StepItem
+            {
+                Number = 3,
+                Title = InstallerStrings.T("nav_finish")
+            });
 
-        _panels = _removeMode
-            ? new[] { PanelWelcome, PanelCheck, PanelInstall, PanelFinish }
-            : new[] { PanelWelcome, PanelCheck, PanelComponents, PanelInstall, PanelFinish };
+            _panels = new[] { PanelWelcome, PanelInstall, PanelFinish };
+        }
     }
 
     void GoToStep(int step)
@@ -105,12 +127,14 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         int panel = _panels[Math.Clamp(step, 0, _panels.Length - 1)];
 
         WelcomePanel.Visibility = panel == PanelWelcome ? Visibility.Visible : Visibility.Collapsed;
-        CheckPanel.Visibility = panel == PanelCheck ? Visibility.Visible : Visibility.Collapsed;
-        ComponentsPanel.Visibility = panel == PanelComponents ? Visibility.Visible : Visibility.Collapsed;
-        InstallPanel.Visibility = panel == PanelInstall ? Visibility.Visible : Visibility.Collapsed;
-        FinishPanel.Visibility = panel == PanelFinish ? Visibility.Visible : Visibility.Collapsed;
+        OptionsPanel.Visibility = panel == PanelOptions ? Visibility.Visible : Visibility.Collapsed;
+        InstallingPanel.Visibility = panel == PanelInstall ? Visibility.Visible : Visibility.Collapsed;
+        DonePanel.Visibility = panel == PanelFinish ? Visibility.Visible : Visibility.Collapsed;
 
-        FooterBar.Visibility = panel is PanelCheck or PanelComponents ? Visibility.Visible : Visibility.Collapsed;
+        WelcomeFooter.Visibility = panel == PanelWelcome ? Visibility.Visible : Visibility.Collapsed;
+        OptionsFooter.Visibility = panel == PanelOptions ? Visibility.Visible : Visibility.Collapsed;
+        InstallingFooter.Visibility = panel == PanelInstall ? Visibility.Visible : Visibility.Collapsed;
+        DoneFooter.Visibility = panel == PanelFinish ? Visibility.Visible : Visibility.Collapsed;
 
         for (int index = 0; index < _model.Steps.Count; index++)
         {
@@ -125,16 +149,10 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
                 _model.SubHeadline = InstallerStrings.T("welcome_body");
                 break;
 
-            case PanelCheck:
-                _model.Headline = InstallerStrings.T(_removeMode ? "mode_uninstall_title" : "check_title");
-                _model.SubHeadline = InstallerStrings.T(_removeMode ? "mode_uninstall_body" : "check_body");
-                SystemCheck.Run(_model);
+            case PanelOptions:
+                _model.Headline = InstallerStrings.T("options_title");
+                _model.SubHeadline = InstallerStrings.T("options_body");
                 AdminWarning.Visibility = InstallerEngine.IsAdministrator() ? Visibility.Collapsed : Visibility.Visible;
-                break;
-
-            case PanelComponents:
-                _model.Headline = InstallerStrings.T("components_title");
-                _model.SubHeadline = InstallerStrings.T("components_body");
                 break;
 
             case PanelInstall:
@@ -158,7 +176,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         }
 
         _model.BackText = InstallerStrings.T("common_back");
-        _model.NextText = InstallerStrings.T(panel == PanelComponents ? "common_install" : "common_next");
+        _model.NextText = InstallerStrings.T(panel == PanelOptions ? "common_install" : "common_next");
     }
 
     // ------------------------------------------------------------------ the text of the window
@@ -166,14 +184,19 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
     void RefreshText()
     {
         Version version = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
+        _model.WindowTitle = InstallerStrings.T("window_title");
         _model.AppName = InstallerStrings.T("app_name");
         _model.VersionText = InstallerStrings.T("app_version", version.ToString(3));
         _model.WelcomeBody = InstallerStrings.T("welcome_body");
-        _model.WelcomeBanner = InstallerStrings.T("welcome_banner");
+        _model.WelcomeTermsText = InstallerStrings.T("welcome_terms");
+        _model.WelcomeTermsPrefix = InstallerStrings.T("welcome_terms_prefix");
+        _model.WelcomeTermsLink = InstallerStrings.T("welcome_terms_link");
+        _model.WelcomeTermsAnd = InstallerStrings.T("welcome_terms_and");
+        _model.WelcomePrivacyLink = InstallerStrings.T("welcome_privacy_link");
+        _model.WelcomeTermsSuffix = InstallerStrings.T("welcome_terms_suffix");
+        _model.WelcomeSamplesText = InstallerStrings.T("welcome_samples");
         _model.WhatTitle = InstallerStrings.T("welcome_what_title");
-        _model.WhatBody = InstallerStrings.T("welcome_what_body");
-        _model.InstallNowText = InstallerStrings.T("welcome_install");
-        _model.RepairText = InstallerStrings.T("welcome_repair");
+        _model.ComponentsLabel = InstallerStrings.T("options_components");
         _model.AdminWarningText = InstallerStrings.T("check_admin_warning");
         _model.AdminWarningHint = InstallerStrings.T("check_elevate_hint");
         _model.ElevateText = InstallerStrings.T("check_elevate");
@@ -187,19 +210,15 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         _model.StartBody = InstallerStrings.T("components_start_body");
         _model.FolderTitle = InstallerStrings.T("components_folder");
         _model.InstallFolder = InstallerEngine.InstallFolder;
+        _model.ProgressLabel = InstallerStrings.T("install_progress");
         _model.LogTitle = InstallerStrings.T("install_log");
-        _model.CancelText = InstallerStrings.T("install_cancel");
+        _model.CancelText = InstallerStrings.T("common_cancel");
         _model.LaunchText = InstallerStrings.T("finish_launch");
         _model.FolderText = InstallerStrings.T("finish_folder");
         _model.CloseText = InstallerStrings.T("finish_close");
-        _model.AdminHint = InstallerStrings.T("welcome_admin_needed");
+        _model.RestartHintText = InstallerStrings.T("finish_restart_hint");
         _model.LanguageLabel = InstallerStrings.T("language_label");
-        _model.ThemeText = InstallerStrings.T(ThemeManager.Mode switch
-        {
-            ThemeMode.Light => "theme_light",
-            ThemeMode.Dark => "theme_dark",
-            _ => "theme_system"
-        });
+        _model.RepairText = InstallerStrings.T("welcome_repair");
 
         BuildSteps();
         BuildServiceSummary();
@@ -247,18 +266,22 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
 
     // ------------------------------------------------------------------ the buttons
 
-    void InstallNowButton_Click(object sender, RoutedEventArgs e)
+    void ContinueButton_Click(object sender, RoutedEventArgs e)
     {
         _removeMode = false;
         BuildSteps();
         GoToStep(1);
     }
 
-    void RepairButton_Click(object sender, RoutedEventArgs e)
+    async void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
         _removeMode = true;
         BuildSteps();
+
+        if (!EnsureAdministrator()) return;
+
         GoToStep(1);
+        await RunUninstallAsync();
     }
 
     void BackButton_Click(object sender, RoutedEventArgs e)
@@ -268,41 +291,14 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
 
     async void NextButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_removeMode)
-        {
-            if (_step == 1)
-            {
-                if (!EnsureAdministrator()) return;
+        if (_step != 1) return;
 
-                GoToStep(2);
-                await RunUninstallAsync();
-            }
-            return;
-        }
+        // The services can only be registered by an administrator. The wizard asks for
+        // the rights and starts again with them.
+        if (!EnsureAdministrator()) return;
 
-        if (_step == 1) GoToStep(2);
-        else if (_step == 2)
-        {
-            // The services can only be registered by an administrator. The wizard asks for
-            // the rights and starts again with them.
-            if (!EnsureAdministrator()) return;
-
-            GoToStep(3);
-            await RunInstallAsync();
-        }
-    }
-
-    void ThemeButton_Click(object sender, RoutedEventArgs e)
-    {
-        ThemeMode next = ThemeManager.Mode switch
-        {
-            ThemeMode.System => ThemeMode.Light,
-            ThemeMode.Light => ThemeMode.Dark,
-            _ => ThemeMode.System
-        };
-
-        ThemeManager.Apply(next);
-        RefreshText();
+        GoToStep(2);
+        await RunInstallAsync();
     }
 
     void ElevateButton_Click(object sender, RoutedEventArgs e)
@@ -393,8 +389,6 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
         }
     }
 
-    void CloseButton_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
-
     // ------------------------------------------------------------------ the work
 
     async Task RunInstallAsync()
@@ -466,6 +460,7 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
     void ShowOutcome(InstallerOutcome outcome, bool installed)
     {
         _model.InstallSucceeded = outcome.Success;
+        _model.RestartHintVisible = installed && outcome.Success;
         _model.FinishTitle = InstallerStrings.T(outcome.Success
             ? installed ? "finish_installed_title" : "finish_removed_title"
             : "finish_failed_title");
@@ -473,10 +468,11 @@ public partial class MainWindow : Zidimi.UI.Wpf.Controls.Window.ZidimiWindow, II
             ? installed ? "finish_installed_body" : "finish_removed_body"
             : "finish_failed_body");
 
-        FinishIcon.Data = Application.Current.TryFindResource(
-            outcome.Success ? "Icon.Status.Check" : "Icon.Status.Error") as System.Windows.Media.Geometry;
-        FinishIcon.Stroke = Application.Current.TryFindResource(
-            outcome.Success ? "SuccessBrush" : "DangerBrush") as System.Windows.Media.Brush;
+        FinishIcon.Data = Geometry.Parse(outcome.Success
+            ? "M5 12.5 L9.5 17 L19 7.5"
+            : "M7 7 L17 17 M17 7 L7 17");
+        FinishBadge.Background = Application.Current.TryFindResource(
+            outcome.Success ? "AccentBrush" : "DangerBrush") as Brush ?? Brushes.Gray;
     }
 
     // ------------------------------------------------------------------ the log of the engine

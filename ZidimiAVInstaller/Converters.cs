@@ -38,8 +38,8 @@ public sealed class LogLevelToBrushConverter : IValueConverter
             InstallerLogLevel.Success => "SuccessBrush",
             InstallerLogLevel.Warning => "WarningBrush",
             InstallerLogLevel.Error => "DangerBrush",
-            _ => "TextPrimaryBrush"
-        } : "TextPrimaryBrush";
+            _ => "TextSecondaryBrush"
+        } : "TextSecondaryBrush";
 
         return Application.Current?.TryFindResource(key) as Brush ?? Brushes.Gray;
     }
@@ -72,14 +72,14 @@ public sealed class CheckStateToIconConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        string key = value is Services.CheckState state ? state switch
+        string path = value is Services.CheckState state ? state switch
         {
-            Services.CheckState.Pass => "Icon.Status.Check",
-            Services.CheckState.Warning => "Icon.Status.Warning",
-            _ => "Icon.Status.Error"
-        } : "Icon.Status.Info";
+            Services.CheckState.Pass => "M4 12.5 L9.5 18 L20 6",
+            Services.CheckState.Warning => "M12 4 L21.5 20 H2.5 Z M12 10 V14.5 M12 17 V17.5",
+            _ => "M6 6 L18 18 M18 6 L6 18"
+        } : "M12 11 V17 M12 7 V7.5";
 
-        return Application.Current?.TryFindResource(key) as Geometry ?? Geometry.Empty;
+        return Geometry.Parse(path);
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

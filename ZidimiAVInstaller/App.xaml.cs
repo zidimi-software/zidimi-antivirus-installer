@@ -1,6 +1,5 @@
 using System;
 using System.Windows;
-using ZidimiAVInstaller.Services;
 
 namespace ZidimiAVInstaller;
 
@@ -14,9 +13,6 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-
-        // The wizard follows the theme of Windows until the person picks another one.
-        ThemeManager.Apply(ThemeMode.System);
 
         var window = new MainWindow();
         MainWindow = window;

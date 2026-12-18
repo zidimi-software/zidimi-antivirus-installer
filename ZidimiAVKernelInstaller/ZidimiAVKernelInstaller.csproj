@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <AssemblyName>ZidimiAVKernelInstaller</AssemblyName>
+    <RootNamespace>ZidimiAVKernelInstaller</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Description>Zidimi Kernel Installer - the engine that installs the Zidimi Windows services. The graphical setup wizard (ZidimiAVInstaller) uses the same engine.</Description>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!--
+      No RuntimeIdentifier here. Every project shares one output folder (bin\debug,
+      bin\release), so a project with a RID would copy the real Windows build of
+      System.ServiceProcess.ServiceController over the stub that the projects without a
+      RID copy. The deps.json of that project would then point at the file in the root
+      folder and load the stub, which makes ServiceController throw
+      PlatformNotSupportedException on Windows itself. Keeping every project the same is
+      the safest choice.
+    -->
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <ZidimiSolutionRoot Condition="'$(SolutionDir)' != '' and '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)</ZidimiSolutionRoot>
+    <ZidimiSolutionRoot Condition="'$(ZidimiSolutionRoot)' == ''">$(MSBuildThisFileDirectory)..\</ZidimiSolutionRoot>
+    <BaseOutputPath>$(ZidimiSolutionRoot)bin\</BaseOutputPath>
+    <OutputPath>$(ZidimiSolutionRoot)bin\$(Configuration.ToLower())\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <PublishDir>$(ZidimiSolutionRoot)publish\ZidimiAVKernelInstaller\</PublishDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      The engine does the real work and lives in this repository. The command line installer
+      and the setup wizard drive the same engine, so both do exactly the same thing.
+    -->
+    <ProjectReference Include="..\ZidimiAVInstallerEngine\ZidimiAVInstallerEngine.csproj" />
+  </ItemGroup>
+</Project>

@@ -11,3 +11,5 @@
 publish/
 *.zip
 _wpftmp.csproj
+.source/
+.cr/
